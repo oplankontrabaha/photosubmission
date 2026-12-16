@@ -14,7 +14,14 @@ The photos and their dates feed the public OKB Magazine.
 
 The page talks to the server through the Apps Script `/exec` link, saved as `API_URL` near the top of the
 script in `index.html`. Every request is one `POST` with `{ "fn": "...", "args": [...] }`, and Code.gs only
-answers the six functions listed in its `API_FUNCTION_NAMES`.
+answers the functions listed in its `API_FUNCTION_NAMES`.
+
+## Who uploaded
+
+After the region password, the page asks who is uploading: name, position, contact number and email.
+People are kept per region in an **Uploaders** tab of the upload spreadsheet (made on first use), so the
+next time they just pick their name. The page only ever receives names and positions; contact numbers and
+emails stay on the server and are written into columns P to S of each photo row.
 
 ## Updating
 

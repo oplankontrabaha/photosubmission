@@ -201,6 +201,33 @@ button,input{font:inherit;color:inherit}
 .chip .sub{display:block;margin-top:2px;font-size:10px;font-weight:500;opacity:.72}
 .chips-note{margin-top:7px;color:var(--muted2);font-size:10.5px;font-style:italic}
 
+/* ---------- who is uploading (name, position, contact, email) ---------- */
+.chip.me{border-color:var(--orange)}
+.chip.me .sub::after{content:" · this device";color:var(--orangedark);font-weight:700}
+.chip.me:hover .sub::after{color:#ffe1cf}
+.chip.new{border-style:dashed;color:var(--hero-3)}
+.who{display:grid;gap:8px;margin-top:9px;min-width:min(260px,62vw)}
+.who label{display:grid;gap:3px}
+.who label span{font-family:'Barlow Semi Condensed',Inter,sans-serif;font-size:10.5px;font-weight:600;
+  letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.who input{width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;background:#fff;
+  font-size:14px;color:var(--ink);outline:none;box-shadow:inset 0 1px 2px rgba(11,31,58,.06);
+  transition:border-color .18s ease,box-shadow .18s ease}
+.who input:focus{border-color:var(--hero-3);box-shadow:0 0 0 3px rgba(13,71,161,.14)}
+.who input.bad{border-color:var(--danger);box-shadow:0 0 0 3px rgba(179,67,45,.12)}
+.who-err{min-height:0;color:var(--danger);font-size:11.5px;font-weight:600}
+.who-err:empty{display:none}
+.who-go{margin-top:2px;padding:10px 15px;border:0;border-radius:999px;background:var(--orange);color:#fff;
+  font-size:13px;font-weight:700;cursor:pointer;
+  box-shadow:0 2px 3px rgba(211,83,26,.22),0 7px 18px rgba(211,83,26,.30);transition:.15s}
+.who-go:hover{background:var(--orangedark)}
+.who-go:active{transform:translateY(1px) scale(.98)}
+.who-note{color:var(--muted2);font-size:10.5px;font-style:italic}
+.who.done{opacity:.6;pointer-events:none}
+.who-sent{display:grid;gap:1px}
+.who-sent small{color:var(--muted);font-size:11.5px}
+@media (pointer:coarse){.who input{font-size:16px}}
+
 /* ---------- photo group bubble ---------- */
 .photo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;width:min(252px,66vw);border-radius:6px;overflow:hidden}
 .photo-grid.n1{grid-template-columns:1fr}
@@ -1834,7 +1861,7 @@ setLogos(OKB_LOGO_URL);
      google.script.run could. Photos are already shrunk by prepareForUpload,
      so the text stays a few megabytes at most. */
   function uploadOne(x,id){return base64Upload(x,id)}
-  async function base64Upload(x,id){const b=await base64(x.upload||x.file);return api('submitPhotoBase64',{fileName:x.file.name,mimeType:(x.upload||x.file).type||mimeFromName(x.file.name),base64:b,latitude:x.lat||'',longitude:x.lng||'',dateTimeTaken:x.taken||'',submissionId:id,region:S.region.region,regionAbbreviation:S.region.abbreviation||'',site:S.site,waterwayType:S.type,waterway:S.waterway,office:S.office,password:S.password,dateTakenSource:x.takenSource||'',locationSource:hasLoc(x)?(x.locSource||''):''})}
+  async function base64Upload(x,id){const b=await base64(x.upload||x.file);return api('submitPhotoBase64',{fileName:x.file.name,mimeType:(x.upload||x.file).type||mimeFromName(x.file.name),base64:b,latitude:x.lat||'',longitude:x.lng||'',dateTimeTaken:x.taken||'',submissionId:id,region:S.region.region,regionAbbreviation:S.region.abbreviation||'',site:S.site,waterwayType:S.type,waterway:S.waterway,office:S.office,password:S.password,dateTakenSource:x.takenSource||'',locationSource:hasLoc(x)?(x.locSource||''):'',uploaderId:S.uploader?S.uploader.id:''})}
   function mimeFromName(name){const n=String(name||'').toLowerCase();if(/\.(?:jpg|jpeg|jpe|jfif)$/.test(n))return'image/jpeg';if(/\.png$/.test(n))return'image/png';if(/\.webp$/.test(n))return'image/webp';if(/\.heic$/.test(n))return'image/heic';if(/\.heif$/.test(n))return'image/heif';if(/\.avif$/.test(n))return'image/avif';if(/\.dng$/.test(n))return'image/x-adobe-dng';if(/\.tiff?$/.test(n))return'image/tiff';return'application/octet-stream'}
   function hidden(n,v){const i=document.createElement('input');i.type='hidden';i.name=n;i.value=v;return i}function base64(f){return new Promise((res,rej)=>{const r=new FileReader;r.onload=e=>res(String(e.target.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f)})}function nextSubmissionId(){return api('getNextSubmissionId')}
   /* ========== shrink before sending ==========
@@ -1977,9 +2004,10 @@ const S={
   regions:[],sites:[],waterways:[],coords:{},regionsReady:false,heavyReady:false,
   refFailed:false,       /* the server could not be reached for the lists above */
   region:null,site:'',type:'',waterway:'',office:'',password:'',
+  uploader:null,         /* {id,region,name,position} of the person sending this batch */
   photos:[],uploading:false,analysisToken:0,lastAnalysis:null,
   stage:'boot',          /* boot | idle | awaiting_photos | reading | confirming | picking |
-                            review_dates | review_pins | password | uploading */
+                            review_dates | review_pins | password | uploader | uploading */
   reading:false,         /* photos are being read: the clip waits */
   asked:[],              /* manual questions actually put to the user, in order */
   soundOn:true,audio:null,mapSeq:0,lastSide:null,lastReceipt:null,submitted:false
@@ -2125,11 +2153,13 @@ function chipList(bubble,items,onPick,note){
     b.type='button';b.className='chip';
     b.innerHTML=esc(it.label)+(it.sub?'<span class="sub">'+esc(it.sub)+'</span>':'');
     b.style.animationDelay=Math.min(i*32,620)+'ms';
-    b.onclick=()=>{
+    const pick=echo=>{
       /* every chip already asked about, anywhere above, closes with this one */
       document.querySelectorAll('#chat .chip').forEach(c=>{c.disabled=true;c.style.opacity='.55';c.style.cursor='default';});
-      userBubble(esc(it.label));onPick(it);
+      if(echo)userBubble(esc(it.label));onPick(it);
     };
+    b.onclick=()=>pick(true);
+    b._pick=()=>pick(false);   /* typed answer: the words are already in the chat */
     box.append(b);
   });
   bubble.append(box);
@@ -3453,7 +3483,7 @@ function pushStep(name){
   updateBack();
 }
 function updateBack(){
-  const can=!S.uploading&&!S.reading&&(S.asked.length>0||S.stage==='password'||S.stage==='confirming'||
+  const can=!S.uploading&&!S.reading&&(S.asked.length>0||S.stage==='password'||S.stage==='uploader'||S.stage==='confirming'||
     S.stage==='awaiting_photos'||S.stage==='review_dates'||S.stage==='review_pins');
   const b=$('backBtn');
   if(b)b.disabled=!can;
@@ -3462,6 +3492,13 @@ async function goBack(){
   if(S.uploading)return;
   clearReplies();
   document.querySelectorAll('#chat .chip').forEach(c=>{c.disabled=true;c.style.opacity='.55';c.style.cursor='default';});
+
+  if(S.stage==='uploader'){
+    S.stage='idle';S.password='';S.uploader=null;
+    document.querySelectorAll('#chat form.who').forEach(f=>f.classList.add('done'));
+    await say('No problem. Let us look at the photo locations again.');
+    return askPins();
+  }
 
   if(S.stage==='password'){
     endPasswordMode();
@@ -3638,7 +3675,143 @@ async function trySubmit(pw){
   }
   S.password=pw;
   endPasswordMode();
-  await doUpload();
+  /* on "Try again" after a failed upload the person is already known */
+  if(S.uploader&&S.region&&S.uploader.region===S.region.region)return doUpload();
+  await askUploader();
+}
+/* ---------- who is uploading ----------
+   Every batch carries the name, position, contact number and email of the
+   person who sent it. People are remembered per region on the server, so the
+   next time they only pick their name. The list sent to the page holds names
+   and positions only: contact numbers and emails stay on the server and are
+   written into the sheet there, so nobody sees anyone else's.
+   This device also remembers who used it last and puts that name first. */
+const ME_KEY='okbUploaderV1';
+function meLoad(){try{const v=JSON.parse(localStorage.getItem(ME_KEY)||'null');return v&&v.id&&v.name?v:null;}catch(_){return null;}}
+function meSave(u){try{localStorage.setItem(ME_KEY,JSON.stringify({id:u.id,region:u.region,name:u.name,position:u.position}));}catch(_){}}
+function oldServer(e){return /unknown request/i.test(msg(e));}
+function firstName(n){return String(n||'').trim().split(/\s+/)[0]||'';}
+
+async function askUploader(){
+  S.stage='uploader';
+  updateBack();setAttach();
+  const region=S.region.region;
+  let list=[],skip=false;
+  typingOn();
+  try{
+    const r=await api('getUploaders',{region:region,password:S.password});
+    if(r&&r.success)list=arr(r.uploaders);
+  }catch(e){skip=oldServer(e);}
+  typingOff();
+  /* a server that has not been updated yet does not know this step: the
+     photos still go through, just without the uploader's details */
+  if(skip){S.uploader=null;return doUpload();}
+
+  const me=meLoad();
+  if(me&&norm(me.region)===norm(region)){
+    const at=list.findIndex(u=>u.id===me.id);
+    const mine=at>=0?list.splice(at,1)[0]:{id:me.id,name:me.name,position:me.position};
+    list.unshift(Object.assign({},mine,{me:true}));
+  }
+
+  if(!list.length){
+    const b=await say('Before I save these, who is uploading them? Please give your <b>name</b>, <b>position</b>, <b>contact number</b> and <b>email</b>. They are kept with this submission in the OKB records so the Secretariat can reach you about these photos.');
+    return uploaderForm(b,false);
+  }
+  const b=await say('Who is uploading these photos? <b>Pick your name.</b> Your contact number and email from before are already on file.');
+  const items=list.map(u=>({label:u.name,sub:u.position||' ',u:u}));
+  items.push({label:'Not on the list / update my details',sub:'Enter name, position, contact number and email',fresh:true});
+  chipList(b,items,it=>it.fresh?newUploader():pickUploader(it.u),items.length>9?'Scroll for more names.':'');
+  b.querySelectorAll('.chip').forEach((c,i)=>{
+    if(items[i].fresh)c.classList.add('new');
+    else if(items[i].u.me)c.classList.add('me');
+  });
+}
+async function newUploader(){
+  const b=await say('Please fill in your details. If you are already on the list, use the same name and your record will be updated.');
+  uploaderForm(b,true);
+}
+async function pickUploader(u){
+  typingOn();
+  let r=null,err='';
+  try{r=await api('saveUploader',{region:S.region.region,password:S.password,id:u.id});}
+  catch(e){err=msg(e);}
+  typingOff();
+  if(!r||r.success!==true){
+    /* the name may have been removed from the sheet since the list loaded */
+    await say((r&&r.error)||err||'I could not find that name on file.');
+    return newUploader();
+  }
+  S.uploader=r.uploader;meSave(r.uploader);
+  await say('Thank you, <b>'+esc(firstName(r.uploader.name))+'</b>. I will save these photos under your name.');
+  return doUpload();
+}
+function cleanPhone(v){
+  const raw=String(v||'').trim(),d=raw.replace(/\D/g,'');
+  let m=d.match(/^(?:63)?(9\d{9})$/)||d.match(/^0(9\d{9})$/);
+  if(m)return '0'+m[1].slice(0,3)+' '+m[1].slice(3,6)+' '+m[1].slice(6);
+  return d.length>=7&&d.length<=15?raw.replace(/[^\d+()\- ]/g,'').replace(/\s+/g,' '):'';
+}
+function uploaderForm(bubble,fresh){
+  const f=document.createElement('form');
+  f.className='who';f.noValidate=true;f.autocomplete='on';
+  f.innerHTML=
+    '<label><span>Full name</span><input name="name" autocomplete="name" autocapitalize="words" maxlength="80" placeholder="e.g. Juan A. Dela Cruz"></label>'+
+    '<label><span>Position</span><input name="position" autocomplete="organization-title" autocapitalize="words" maxlength="80" placeholder="e.g. Engineer II" list="okbPositions"></label>'+
+    '<label><span>Contact number</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="09XX XXX XXXX"></label>'+
+    '<label><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="name@dpwh.gov.ph"></label>'+
+    '<div class="who-err"></div>'+
+    '<button type="submit" class="who-go">Save and upload</button>'+
+    '<div class="who-note">Only the OKB Secretariat sees your contact number and email.</div>';
+  if(!document.getElementById('okbPositions')){
+    const dl=document.createElement('datalist');dl.id='okbPositions';
+    ['Engineer I','Engineer II','Engineer III','Engineer IV','Engineer V','Engineering Assistant','Project Engineer',
+     'Equipment Engineer','Chief, Maintenance Section','Chief, Construction Section','Assistant District Engineer',
+     'District Engineer','Regional Equipment Engineer','Technical Staff','Administrative Officer','Photographer']
+      .forEach(v=>{const o=document.createElement('option');o.value=v;dl.append(o);});
+    document.body.append(dl);
+  }
+  bubble.append(f);
+  const el=n=>f.elements[n],err=f.querySelector('.who-err');
+  f.addEventListener('input',e=>{e.target.classList.remove('bad');err.textContent='';});
+  f.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(f.classList.contains('done'))return;
+    const name=String(el('name').value).replace(/\s+/g,' ').trim();
+    const position=String(el('position').value).replace(/\s+/g,' ').trim();
+    const phone=cleanPhone(el('phone').value);
+    const email=String(el('email').value).trim().toLowerCase();
+    const bad=[];
+    if(name.split(' ').filter(w=>/\p{L}/u.test(w)).length<2)bad.push(['name','Please enter your full name (first and last name).']);
+    if(position.length<2)bad.push(['position','Please enter your position.']);
+    if(!phone)bad.push(['phone','Please enter a contact number we can call, e.g. 0917 123 4567.']);
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))bad.push(['email','Please enter a valid email address.']);
+    if(bad.length){
+      bad.forEach(b=>el(b[0]).classList.add('bad'));
+      err.textContent=bad[0][1];
+      el(bad[0][0]).focus();
+      return;
+    }
+    f.classList.add('done');
+    document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
+    /* the person's own details, in their own bubble, as one reply */
+    userBubble('<div class="who-sent"><b>'+esc(name)+'</b><small>'+esc(position)+'</small><small>'+esc(phone)+'</small><small>'+esc(email)+'</small></div>');
+    typingOn();
+    let r=null,why='';
+    try{r=await api('saveUploader',{region:S.region.region,password:S.password,name:name,position:position,phone:phone,email:email});}
+    catch(e2){why=msg(e2);}
+    typingOff();
+    if(!r||r.success!==true){
+      f.classList.remove('done');
+      await say('I could not save your details. '+esc((r&&r.error)||why||'Please try again.'));
+      return;
+    }
+    S.uploader=r.uploader;meSave(r.uploader);
+    await say('Thank you, <b>'+esc(firstName(name))+'</b>. '+(r.updated?'Your details are updated.':'Next time you only need to pick your name.'));
+    return doUpload();
+  });
+  toEnd(true);
+  if(fine())setTimeout(()=>{try{el('name').focus({preventScroll:true});}catch(_){}},80);
 }
 function verifyPassword(region,pw){
   return api('verifyRegionPassword',region,pw);
@@ -3752,6 +3925,7 @@ async function doUpload(){
     uploaded:ok.length,
     failed:failed.length,
     failedReason:failed.length?failureReason(failed):'',
+    uploader:S.uploader?S.uploader.name:'',
     manualDates:S.photos.filter(x=>x.takenSource==='Manual').length,
     manualPins:S.photos.filter(x=>x.locSource==='Manual').length,
     stamp:receiptStamp(new Date())
@@ -3766,7 +3940,7 @@ async function doUpload(){
   if(DUO.on)closing.then(()=>panelReset());
   const spent=S.photos.slice();
   setTimeout(()=>spent.forEach(p=>{try{URL.revokeObjectURL(p.url);}catch(_){}}),2500);
-  S.photos=[];S.password='';
+  S.photos=[];S.password='';S.uploader=null;
   resetSelection();
   S.asked=[];updateBack();
   await askWhatNext(false);
@@ -3818,6 +3992,7 @@ async function drawReceipt(r){
     ['Waterway type',r.type],
     ['Waterway',r.waterway],
     ['Implementing office',r.office],
+    ...(r.uploader?[['Uploaded by',r.uploader]]:[]),
     ['Photos uploaded',String(r.uploaded)]
   ];
   if(r.failed)rows.push(['Photos not uploaded',String(r.failed)]);
@@ -4124,6 +4299,14 @@ async function handleTyped(text){
       ', then press <b>'+esc(primary?primary.textContent:'Done')+'</b>.');
     if(replyBox)chat().append(replyBox);
     toEnd(true);
+    return;
+  }
+
+  if(S.stage==='uploader'){
+    if(/^(back|undo|balik|previous|prev)\b|\b(go back|step back)\b/.test(t))return goBack();
+    const chip=[...document.querySelectorAll('#chat .chip:not(:disabled)')].find(c=>norm(c.firstChild&&c.firstChild.textContent)===t);
+    if(chip){chip._pick();return;}
+    await say('Please pick your name above, or fill in the form so I can save the photos under your name.');
     return;
   }
 
@@ -4983,7 +5166,7 @@ window.addEventListener('resize',()=>{
 });
 
 /* exposed for the headless test harness only */
-window.__okb={S,handleFiles,startUpload,askWhatNext,identify,pickRegion,
+window.__okb={S,handleFiles,startUpload,askWhatNext,identify,pickRegion,askUploader,
               drawReceipt,receiptBubble,openViewer,prepareForUpload,
               DUO,duoIntro,duoOutro,duoOpen,duoFolded,sizeDuo,
               panelPhotos,panelWaterway,panelReset,signOff,RV,fitAll,foldTo,
